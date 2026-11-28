@@ -744,7 +744,8 @@
       // Static hosting fallback (e.g., GitHub Pages / Cloudflare Pages)
       for (const staticUrl of ["./data/prices.json", "./prices.json"]){
         try{
-          const staticRes = await fetch(staticUrl, { cache: "no-store" });
+          const bustUrl = `${staticUrl}?t=${Date.now()}`;
+          const staticRes = await fetch(bustUrl, { cache: "no-store" });
           if (staticRes.ok){
             const staticJson = await staticRes.json();
             if (staticJson && Array.isArray(staticJson.daily)){
