@@ -267,6 +267,7 @@
         <span id="headerSamples">有效样本 — 条</span>
       </div>
       <div class="head-actions">
+        <button class="btn" id="syncOnlineBtn" style="display:none">同步到线上</button>
         <button class="btn" id="openBackupBtn">导入 / 备份</button>
         <button class="btn btn-primary" id="openEntryBtn">+ 录入 / 更新每日数据</button>
       </div>
@@ -1004,7 +1005,9 @@
   function renderHeaderAndHero(){
     const badge = document.getElementById("storageBadge");
     const banner = document.getElementById("offlineBanner");
+    const syncBtn = document.getElementById("syncOnlineBtn");
     document.body.classList.toggle("is-readonly", state.storageMode === "static");
+    if (syncBtn) syncBtn.style.display = state.storageMode === "server" ? "inline-flex" : "none";
     if (state.storageMode === "server"){
       badge.innerHTML = '<span class="dot"></span>本地文件持久化 · data/prices.json';
       banner.classList.remove("show");
@@ -1911,6 +1914,47 @@
   document.getElementById("openBackupBtn").onclick = openBackupModal;
   document.getElementById("closeBackupBtn").onclick = closeBackupModal;
   document.getElementById("cancelBackupBtn").onclick = closeBackupModal;
+
+  const syncOnlineBtn = document.getElementById("syncOnlineBtn");
+  let dashSyncRunning = false;
+  if (syncOnlineBtn){
+    syncOnlineBtn.onclick = async () => {
+      if (dashSyncRunning || state.storageMode !== "server") return;
+      dashSyncRunning = true;
+      syncOnlineBtn.disabled = true;
+      syncOnlineBtn.textContent = "同步中…";
+      try{
+        const res = await fetch("/api/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        });
+        const json = await res.json();
+        if (!res.ok || !json.ok) throw new Error((json && json.error) || "启动同步失败");
+        let sync = json.sync;
+        for (let i = 0; i < 85 && sync && sync.status === "running"; i++){
+          await new Promise(r => setTimeout(r, 1200));
+          const stRes = await fetch("/api/sync_status", { cache: "no-store" });
+          const stJson = await stRes.json();
+          if (!stRes.ok || !stJson.ok) throw new Error((stJson && stJson.error) || "查询同步状态失败");
+          sync = stJson.sync;
+        }
+        if (sync && sync.status === "done"){
+          showToast(sync.message || "线上看板已同步");
+        } else if (sync && sync.status === "error"){
+          alert("线上同步失败：" + (sync.message || "未知错误"));
+        } else {
+          showToast("同步仍在后台进行，请稍后确认");
+        }
+      }catch(err){
+        alert("线上同步失败：" + err.message);
+      }finally{
+        dashSyncRunning = false;
+        syncOnlineBtn.disabled = false;
+        syncOnlineBtn.textContent = "同步到线上";
+      }
+    };
+  }
 
   function downloadJsonBackup(){
     const blob = new Blob([JSON.stringify(state.data, null, 2) + "\n"], { type: "application/json;charset=utf-8" });
